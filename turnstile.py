@@ -13,6 +13,9 @@ from typing import Any, Callable
 
 Log = Callable[[str], None]
 TOKEN_MIN_LENGTH = 80
+AUTO_WAIT_SECONDS = 3.0
+CLICK_RETRY_INTERVAL = 8.0
+MAX_CLICK_ATTEMPTS = 5
 
 
 class VerificationError(RuntimeError):
@@ -225,7 +228,7 @@ def _click_frame_checkbox(page: Any, *, force: bool) -> bool:
             frame.evaluate(_PATCH_MOUSE_JS)
             locator = frame.locator("input[type='checkbox'], .mark, [role='checkbox']")
             if locator.count():
-                locator.first.click(timeout=2500, force=force)
+                locator.first.click(timeout=5000, force=force)
                 return True
         except Exception:
             continue
@@ -253,7 +256,7 @@ def _click_frame_body(page: Any) -> bool:
             )
             if size and float(size.get("width") or 0) >= 40:
                 frame.evaluate(_PATCH_MOUSE_JS)
-                frame.click("body", position={"x": 24, "y": float(size.get("height") or 65) / 2}, timeout=3000)
+                frame.click("body", position={"x": 24, "y": float(size.get("height") or 65) / 2}, timeout=5000)
                 return True
         except Exception:
             continue
@@ -354,7 +357,7 @@ def _click_turnstile_frame(page: Any, log: Log | None = None) -> bool:
         if width > 0 and height > 0:
             click_x = 24
             click_y = height / 2
-            frame.click("body", position={"x": click_x, "y": click_y}, timeout=3000)
+            frame.click("body", position={"x": click_x, "y": click_y}, timeout=5000)
             if log:
                 log(f"已点击 Turnstile frame body ({click_x}, {click_y:.0f})")
             return True
@@ -379,14 +382,37 @@ def _click_turnstile_frame(page: Any, log: Log | None = None) -> bool:
     return False
 
 
-def wait_for_turnstile(page: Any, *, timeout: float = 40.0, log: Log | None = None, method_index: int = 0, cancelled: Callable[[], bool] | None = None) -> str:
-    """Poll the widget and click its frame again in this same browser until a token appears."""
+def _click_page_iframe(page: Any, log: Log | None = None) -> bool:
+    try:
+        iframe_el = page.query_selector(
+            'iframe[src*="challenges.cloudflare.com"], iframe[src*="turnstile"]'
+        )
+        if not iframe_el:
+            return False
+        box = iframe_el.bounding_box()
+        if not box or float(box.get("width") or 0) < 120 or float(box.get("height") or 0) < 30:
+            return False
+        point_x = float(box["x"]) + 24
+        point_y = float(box["y"]) + float(box["height"]) / 2
+        _human_click(page, point_x, point_y)
+        if log:
+            log(f"已在页面 iframe 坐标点击 Turnstile ({point_x:.0f}, {point_y:.0f})")
+        return True
+    except Exception as exc:
+        if log:
+            log(f"iframe 坐标点击失败: {exc}")
+        return False
+
+
+def wait_for_turnstile(page: Any, *, timeout: float = 90.0, log: Log | None = None, method_index: int = 0, cancelled: Callable[[], bool] | None = None) -> str:
+    """Poll the widget, allow auto-pass first, then click and retry up to MAX_CLICK_ATTEMPTS."""
     del method_index
-    rounds = max(8, int(max(timeout, 5.0) / 2))
-    seen_at: int | None = None
-    clicked = False
-    last_click = -100
-    for index in range(rounds):
+    deadline = time.monotonic() + max(timeout, 5.0)
+    seen_at: float | None = None
+    click_count = 0
+    last_click_at = 0.0
+    wait_logged = False
+    while time.monotonic() < deadline:
         if cancelled is not None and cancelled():
             raise VerificationError("已退出")
         token = read_turnstile_token(page)
@@ -394,38 +420,39 @@ def wait_for_turnstile(page: Any, *, timeout: float = 40.0, log: Log | None = No
             if log:
                 log(f"Cloudflare Turnstile 已通过（token 长度 {len(token)}）")
             return token
+
+        now = time.monotonic()
         target = _checkbox_target(page)
         if target is None:
-            seen_at = None
-            if not clicked or index - last_click >= 6:
+            if click_count == 0 and not wait_logged:
                 if log:
-                    log("Security 控件还没出现在画面里")
-            try:
-                page.wait_for_timeout(2000)
-            except Exception:
-                time.sleep(2)
-            continue
-        if seen_at is None:
-            seen_at = index
-            if log:
-                log(
-                    "Security 已出现，"
-                    f"框 ({target['left']:.0f}, {target['top']:.0f}) "
-                    f"{target['width']:.0f}x{target['height']:.0f}，停稳后再点"
-                )
-            try:
-                page.wait_for_timeout(2000)
-            except Exception:
-                time.sleep(2)
-            continue
-        if not clicked:
-            if log:
-                log("点击 Turnstile 复选框")
-            _click_visible_security(page, log, target)
-            clicked = True
-            last_click = index
+                    log("Security 控件还没出现在画面里，继续等待...")
+                wait_logged = True
+            elif click_count > 0 and click_count < MAX_CLICK_ATTEMPTS and now - last_click_at >= CLICK_RETRY_INTERVAL:
+                if _click_page_iframe(page, log):
+                    click_count += 1
+                    last_click_at = now
+        else:
+            if seen_at is None:
+                seen_at = now
+                if log:
+                    log(
+                        "Security 已出现，"
+                        f"框 ({target['left']:.0f}, {target['top']:.0f}) "
+                        f"{target['width']:.0f}x{target['height']:.0f}，停稳后再点"
+                    )
+            elif now - seen_at >= AUTO_WAIT_SECONDS and click_count < MAX_CLICK_ATTEMPTS:
+                if click_count == 0 or now - last_click_at >= CLICK_RETRY_INTERVAL:
+                    if log:
+                        if click_count == 0:
+                            log("点击 Turnstile 复选框")
+                        else:
+                            log(f"再次尝试点击 Turnstile 复选框（第 {click_count + 1}/{MAX_CLICK_ATTEMPTS} 次）")
+                    if _click_visible_security(page, log, target):
+                        click_count += 1
+                        last_click_at = now
         try:
-            page.wait_for_timeout(2000)
+            page.wait_for_timeout(1000)
         except Exception:
-            time.sleep(2)
+            time.sleep(1)
     raise VerificationError("Cloudflare Turnstile 未在超时时间内通过")

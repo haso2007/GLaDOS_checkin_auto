@@ -124,7 +124,7 @@ class LoginBrowser:
             raise LoginError("未找到登录按钮")
         self.log("已点击登录，等待登录接口")
 
-        deadline = time.monotonic() + 45
+        deadline = time.monotonic() + 60
         last_message = ""
         while time.monotonic() < deadline:
             self._raise_if_cancelled()
@@ -207,7 +207,7 @@ class LoginBrowser:
         page.on("response", capture)
 
     def _wait_until_code_sent(self, mark: int) -> None:
-        deadline = time.monotonic() + 30
+        deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
             self._raise_if_cancelled()
             fresh = self._send_payloads[mark:]
