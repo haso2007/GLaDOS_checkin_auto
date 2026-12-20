@@ -347,11 +347,48 @@ def _wait_for_cdp(port: int, process: subprocess.Popen[bytes] | None = None, std
     raise BrowserEnvironmentError("Chromium 调试端口没有就绪")
 
 
+_COUNTRY_TIMEZONES: dict[str, str] = {
+    "US": "America/New_York",
+    "CA": "America/Toronto",
+    "GB": "Europe/London",
+    "DE": "Europe/Berlin",
+    "FR": "Europe/Paris",
+    "NL": "Europe/Amsterdam",
+    "IT": "Europe/Rome",
+    "ES": "Europe/Madrid",
+    "PL": "Europe/Warsaw",
+    "RU": "Europe/Moscow",
+    "TR": "Europe/Istanbul",
+    "JP": "Asia/Tokyo",
+    "KR": "Asia/Seoul",
+    "SG": "Asia/Singapore",
+    "HK": "Asia/Hong_Kong",
+    "TW": "Asia/Taipei",
+    "IN": "Asia/Kolkata",
+    "AU": "Australia/Sydney",
+    "BR": "America/Sao_Paulo",
+}
+
+
+def _timezone_from_trace(trace: str) -> str:
+    for line in str(trace or "").splitlines():
+        if line.startswith("loc="):
+            return _COUNTRY_TIMEZONES.get(line[4:].strip().upper(), "")
+    return ""
+
+
 def chromium_launch_args() -> list[str]:
     """Return conservative browser flags shared by checks and account sessions."""
     return [
+        "--disable-dev-shm-usage",
+        "--disable-background-networking",
+        "--disable-component-update",
+        "--disable-default-apps",
+        "--disable-sync",
         "--no-first-run",
         "--no-default-browser-check",
+        "--disable-blink-features=AutomationControlled",
+        "--webrtc-ip-handling-policy=disable_non_proxied_udp",
     ]
 
 
@@ -449,11 +486,13 @@ class BrowserEnvironment:
             raise BrowserEnvironmentError("未安装 Playwright；请安装原生 Debian 服务依赖") from exc
 
         self.executable = chromium_executable()
+        timezone_id = ""
         if self.proxy:
             # Keep the configured proxy even when the exit probe fails. Do not
             # fall back to the machine's direct address.
             try:
-                self.exit_ip, _ = probe_exit_ip(self.proxy)
+                self.exit_ip, trace = probe_exit_ip(self.proxy)
+                timezone_id = _timezone_from_trace(trace)
                 self.log(f"{proxy_label(self.proxy)}，出口 IP {self.exit_ip}")
             except Exception as exc:
                 self.log(f"{proxy_label(self.proxy)}，出口探测失败，仍通过该代理打开浏览器：{exc}")
@@ -497,6 +536,9 @@ class BrowserEnvironment:
             command.append(f"--proxy-server={server}")
         command.append("about:blank")
         launch_env = os.environ.copy()
+        if timezone_id:
+            launch_env["TZ"] = timezone_id
+            self.log(f"已按出口地区匹配浏览器时区 {timezone_id}")
         display = browser_display()
         if display and not self.headless:
             launch_env["DISPLAY"] = display
@@ -523,8 +565,8 @@ class BrowserEnvironment:
             self.manager = sync_playwright().start()
             self.browser = self.manager.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
             self.context = self.browser.contexts[0] if self.browser.contexts else self.browser.new_context()
-            self.context.set_default_timeout(20_000)
-            self.context.set_default_navigation_timeout(60_000)
+            self.context.set_default_timeout(30_000)
+            self.context.set_default_navigation_timeout(90_000)
             self.page = self.context.pages[0] if self.context.pages else self.context.new_page()
             mode = "无头" if self.headless else f"有头 Xvfb {display or '当前屏幕'}"
             self.log(f"系统 Chromium 已启动（{mode}，{proxy_label(self.proxy)}，浏览器 {Path(self.executable).name}）")
@@ -633,7 +675,7 @@ class BrowserEnvironment:
             raise BrowserEnvironmentError("浏览器页面未启动")
         host = urlparse(url).hostname or url
         try:
-            self.page.goto(url, wait_until="domcontentloaded", timeout=60_000)
+            self.page.goto(url, wait_until="domcontentloaded", timeout=90_000)
             self.page.wait_for_timeout(1_000)
         except Exception as exc:
             raise BrowserEnvironmentError(f"打开 {url} 失败：{exc}") from exc
@@ -660,7 +702,7 @@ class BrowserEnvironment:
         if self._opened_domain == domain:
             return
         try:
-            self.page.goto(f"https://{domain}/console/checkin", wait_until="domcontentloaded", timeout=60_000)
+            self.page.goto(f"https://{domain}/console/checkin", wait_until="domcontentloaded", timeout=90_000)
             self.page.wait_for_timeout(1_000)
         except Exception as exc:
             raise BrowserEnvironmentError(f"打开 {domain} 失败：{exc}") from exc
@@ -680,9 +722,9 @@ class BrowserEnvironment:
         if not self._page_looks_like_challenge():
             return
         self.log(f"{domain} 出现整页 Cloudflare 验证，等待 Chromium 通过")
-        deadline = time.monotonic() + 45
+        deadline = time.monotonic() + 95
         try:
-            wait_for_turnstile(self.page, timeout=40, log=self.log)
+            wait_for_turnstile(self.page, timeout=90, log=self.log)
         except VerificationError:
             pass
         while time.monotonic() < deadline:

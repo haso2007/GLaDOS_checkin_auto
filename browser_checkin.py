@@ -107,28 +107,28 @@ class BrowserAPI:
         try:
             button = page.locator("button.ckb").first
             try:
-                button.wait_for(state="visible", timeout=20_000)
+                button.wait_for(state="visible", timeout=40_000)
             except Exception as exc:
                 raise BrowserEnvironmentError("未找到 GLaDOS 签到按钮，页面结构可能已更新或尚未完成加载") from exc
             def click_checkin() -> None:
                 try:
-                    button.click(timeout=15_000)
+                    button.click(timeout=25_000)
                 except Exception as exc:
                     self.log(LogEmoji.WARNING, f"签到按钮常规点击受阻，改用页面按钮事件重试：{exc}", True)
-                    button.click(timeout=15_000, force=True)
+                    button.click(timeout=25_000, force=True)
 
             self.log(LogEmoji.INFO, "在当前虚拟屏幕的有头浏览器里点击 Security，并轮询等待通过", True)
             if self.cancelled is not None and self.cancelled():
                 raise VerificationError("已退出")
             token = wait_for_turnstile(
                 page,
-                timeout=40,
+                timeout=90,
                 log=lambda message: self.log(LogEmoji.INFO, message, True),
                 cancelled=self.cancelled,
             )
             self.log(LogEmoji.CHECKIN, f"Security 已通过（token 长度 {len(token)}），点击 Check-in")
             click_checkin()
-            deadline = time.monotonic() + 30
+            deadline = time.monotonic() + 60
             while time.monotonic() < deadline:
                 if responses and accepted(responses[-1]):
                     return parse_checkin(responses[-1], self.domain, self.log)
@@ -137,7 +137,7 @@ class BrowserAPI:
                 return parse_checkin(responses[-1], self.domain, self.log)
             if responses:
                 raise VerificationError(str(responses[-1].get("message") or "Cloudflare verification failed"))
-            raise VerificationError("签到页面未在 110 秒内返回结果")
+            raise VerificationError("签到页面未在 150 秒内返回结果")
         finally:
             try:
                 page.remove_listener("response", capture)
