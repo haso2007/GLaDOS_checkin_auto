@@ -23,7 +23,7 @@ from glados import (
     parse_checkin,
     to_int,
 )
-from turnstile import VerificationError, wait_for_turnstile
+from turnstile import VerificationError, has_turnstile_widget, wait_for_turnstile
 
 
 logger = logging.getLogger(__name__)
@@ -105,7 +105,13 @@ class BrowserAPI:
 
         page.on("response", capture)
         try:
-            button = page.locator("button.ckb").first
+            is_railgun = self.domain.lower() == "railgun.info"
+            if is_railgun and "/console/points" in str(page.url or ""):
+                page.goto(f"https://{self.domain}/console", wait_until="domcontentloaded", timeout=90_000)
+                page.wait_for_timeout(1_000)
+
+            selector = "button.overview-button.daily-button, button.daily-button, button.ckb" if is_railgun else "button.ckb"
+            button = page.locator(selector).first
             try:
                 button.wait_for(state="visible", timeout=40_000)
             except Exception as exc:
@@ -117,16 +123,25 @@ class BrowserAPI:
                     self.log(LogEmoji.WARNING, f"签到按钮常规点击受阻，改用页面按钮事件重试：{exc}", True)
                     button.click(timeout=25_000, force=True)
 
-            self.log(LogEmoji.INFO, "在当前虚拟屏幕的有头浏览器里点击 Security，并轮询等待通过", True)
-            if self.cancelled is not None and self.cancelled():
-                raise VerificationError("已退出")
-            token = wait_for_turnstile(
-                page,
-                timeout=90,
-                log=lambda message: self.log(LogEmoji.INFO, message, True),
-                cancelled=self.cancelled,
-            )
-            self.log(LogEmoji.CHECKIN, f"Security 已通过（token 长度 {len(token)}），点击 Check-in")
+            if is_railgun and button.is_disabled():
+                btn_text = str(button.inner_text() or "").strip()
+                if any(k in btn_text.lower() for k in ("已签到", "checked", "tomorrow")):
+                    self.log(LogEmoji.CHECKIN, f"Railgun 页面显示今日已签到（{btn_text}）")
+                    return parse_checkin({"code": 1, "message": f"Checkin Repeats! {btn_text}"}, self.domain, self.log)
+
+            if not is_railgun or has_turnstile_widget(page):
+                self.log(LogEmoji.INFO, "在当前虚拟屏幕的有头浏览器里点击 Security，并轮询等待通过", True)
+                if self.cancelled is not None and self.cancelled():
+                    raise VerificationError("已退出")
+                token = wait_for_turnstile(
+                    page,
+                    timeout=90,
+                    log=lambda message: self.log(LogEmoji.INFO, message, True),
+                    cancelled=self.cancelled,
+                )
+                self.log(LogEmoji.CHECKIN, f"Security 已通过（token 长度 {len(token)}），点击 Check-in")
+            else:
+                self.log(LogEmoji.CHECKIN, "当前页面无 Turnstile 控件，直接点击签到按钮")
             click_checkin()
             deadline = time.monotonic() + 60
             while time.monotonic() < deadline:
@@ -287,7 +302,7 @@ class BrowserCheckinRunner:
             else:
                 api = BrowserAPI(environment, domain, entry, self.config.verbose, cancelled=self.cancelled)
                 entry.result = entry._sign_in(api, domain, days, self.config)
-                if entry.result is not None and entry.result.code in (0, 1):
+                if entry.result is not None and entry.result.code in (CheckinStatus.SUCCESS, CheckinStatus.REPEAT):
                     try:
                         environment.save_state()
                     except Exception as exc:  # noqa: BLE001

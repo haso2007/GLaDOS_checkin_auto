@@ -645,7 +645,7 @@ class BrowserEnvironment:
 
     def _install_saved_state(self, domain: str) -> None:
         """Restore only this account's saved cookies."""
-        if self.state_dir is None or self.context is None:
+        if domain in self._cookie_domains or self.state_dir is None or self.context is None:
             return
         cookies = saved_cookies(self.state_dir, domain)
         if not cookies:
@@ -701,8 +701,9 @@ class BrowserEnvironment:
         self._install_cookies(domain)
         if self._opened_domain == domain:
             return
+        target_path = "/console" if domain.lower() == "railgun.info" else "/console/checkin"
         try:
-            self.page.goto(f"https://{domain}/console/checkin", wait_until="domcontentloaded", timeout=90_000)
+            self.page.goto(f"https://{domain}{target_path}", wait_until="domcontentloaded", timeout=90_000)
             self.page.wait_for_timeout(1_000)
         except Exception as exc:
             raise BrowserEnvironmentError(f"打开 {domain} 失败：{exc}") from exc
