@@ -153,7 +153,7 @@ class JobManager:
             "reason": "",
             "started_at": "",
             "finished_at": "",
-            "logs": read_recent_logs(500),
+            "logs": read_recent_logs(2000),
             "results": [],
             "error": "",
             "interrupted": False,
@@ -221,8 +221,8 @@ class JobManager:
                     "message": redact(str(message)),
                 }
             )
-            if len(lines) > 500:
-                del lines[:-500]
+            if len(lines) > 2000:
+                del lines[:-2000]
 
     def start(
         self,
@@ -329,12 +329,22 @@ class JobManager:
                 )
                 for index, item in enumerate(selected, 1)
             }
+            completed_entries: list[Any] = []
+
+            def publish_progress(entry: Any) -> None:
+                completed_entries.append(entry)
+                partial = self._serialize_results(completed_entries, selected, runner.runtime)
+                with self._lock:
+                    self._state["results"] = partial
+                    self._persist_locked()
+
             runner = BrowserCheckinRunner(
                 runtime,
                 proxies=configured_proxies(config_data),
                 account_meta=account_meta,
                 headless=config_data.get("browser_mode", "headless") == "headless",
                 cancelled=self._cancel.is_set,
+                on_account_done=publish_progress,
             )
             report = runner.run()
             if self._cancel.is_set():
@@ -794,7 +804,7 @@ def create_app() -> FastAPI:
         return {"ok": True}
 
     @app.get("/api/logs/history")
-    def log_history(keyword: str = "", limit: int = 1000) -> dict[str, Any]:
+    def log_history(keyword: str = "", limit: int = 2000) -> dict[str, Any]:
         return query_persistent_logs(keyword, limit)
 
     @app.get("/api/logs/download")

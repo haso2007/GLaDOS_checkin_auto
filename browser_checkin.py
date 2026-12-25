@@ -200,13 +200,14 @@ class BrowserAPI:
 class BrowserCheckinRunner:
     """Sequentially run one disposable native Chromium environment per account."""
 
-    def __init__(self, config: Config, proxies: Iterable[str] = (), account_meta: dict[str, AccountRunMeta] | None = None, headless: bool = True, cancelled: Callable[[], bool] | None = None):
+    def __init__(self, config: Config, proxies: Iterable[str] = (), account_meta: dict[str, AccountRunMeta] | None = None, headless: bool = True, cancelled: Callable[[], bool] | None = None, on_account_done: Callable[[CookieEntry], None] | None = None):
         self.config = config
         self.headless = bool(headless)
         self.proxies = list(proxies)
         self.account_meta = account_meta or {}
         self.runtime: dict[str, dict[str, str]] = {}
         self.cancelled = cancelled
+        self.on_account_done = on_account_done
 
     def run(self, account_ids: set[str] | None = None, budget: RunBudget | None = None) -> Report:
         entries = list(self.config.accounts)
@@ -223,16 +224,24 @@ class BrowserCheckinRunner:
                 entry.result = CheckinResult.failure(entry.origin or UNPROBED)
                 entry.result.note = "已退出"
                 entry._log_result()
+                if self.on_account_done is not None:
+                    self.on_account_done(entry)
                 break
             if position and not self._wait_between_accounts(entry, budget, self.cancelled):
                 entry.result = CheckinResult.failure(entry.origin or UNPROBED)
                 entry.result.note = "运行超时，已跳过"
+                if self.on_account_done is not None:
+                    self.on_account_done(entry)
                 continue
             if budget.expired():
                 entry.result = CheckinResult.failure(entry.origin or UNPROBED)
                 entry.result.note = "运行超时，已跳过"
+                if self.on_account_done is not None:
+                    self.on_account_done(entry)
                 continue
             self._run_account(entry, meta, index, budget)
+            if self.on_account_done is not None:
+                self.on_account_done(entry)
         return Report(entries)
 
     @staticmethod

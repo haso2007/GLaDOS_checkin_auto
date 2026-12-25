@@ -37,13 +37,24 @@
     .card-grid { display:grid; grid-template-columns:1fr 1fr; gap:0 10px; }.card-grid .wide { grid-column:1 / -1; }
     .cookie { min-height:105px; }.user-agent { min-height:62px; }
     .result { display:none; margin-top:10px; padding:7px 9px; border-radius:7px; font-size:12px; border:1px solid var(--line); } .result.show { display:block; }.result.success,.result.repeat { color:var(--green2); border-color:rgba(145,209,140,.45); }.result.failure { color:var(--red); border-color:rgba(241,158,157,.45); }
-    .tab-group,.filter-group { display:inline-flex; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
-    .tab-btn,.filter-btn { border:0; border-radius:0; padding:4px 10px; font-size:12px; background:transparent; color:var(--muted); cursor:pointer; font-weight:500; }
-    .tab-btn.active,.filter-btn.active { background:#2d3a2a; color:var(--green); }
-    #log,#history-log { height:340px; overflow:auto; background:#0b100a; border:1px solid var(--line); border-radius:8px; padding:10px; font:12px/1.55 ui-monospace,Consolas,monospace; white-space:pre-wrap; word-break:break-word; resize:vertical; min-height:220px; max-height:700px; user-select:text; cursor:text; }
-    #log::-webkit-scrollbar,#history-log::-webkit-scrollbar { width:8px; height:8px; } #log::-webkit-scrollbar-thumb,#history-log::-webkit-scrollbar-thumb { background:#2d3a2a; border-radius:4px; }
-    .log-line { margin:1px 0; }.log-WARNING { color:var(--yellow); }.log-ERROR { color:var(--red); }.log-INFO { color:var(--text); }
-    #log-unread { display:none; position:absolute; right:16px; bottom:12px; padding:4px 10px; border-radius:12px; background:var(--green); color:#17200d; font-size:12px; font-weight:700; cursor:pointer; }
+    .filter-group { display:inline-flex; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+    .filter-btn { border:0; border-radius:0; padding:4px 10px; font-size:12px; background:transparent; color:var(--muted); cursor:pointer; font-weight:500; }
+    .filter-btn.active { background:#2d3a2a; color:var(--green); }
+    #log { height:480px; overflow:auto; background:#0b100a; border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:12px/1.6 ui-monospace,Consolas,monospace; white-space:pre-wrap; word-break:break-word; resize:vertical; min-height:260px; max-height:80vh; user-select:text; cursor:text; }
+    #log::-webkit-scrollbar { width:8px; height:8px; } #log::-webkit-scrollbar-thumb { background:#2d3a2a; border-radius:4px; } #log::-webkit-scrollbar-thumb:hover { background:#3f523b; }
+    .log-line { display:flex; align-items:baseline; gap:8px; padding:2px 6px; border-radius:4px; margin:1px 0; }
+    .log-line:hover { background:rgba(255,255,255,.04); }
+    .log-time { color:var(--muted); flex:none; font-size:11px; opacity:.85; user-select:none; }
+    .log-badge { flex:none; font-size:10px; font-weight:700; padding:0 5px; border-radius:4px; line-height:1.5; letter-spacing:.02em; user-select:none; }
+    .log-badge-INFO { color:var(--green2); background:rgba(145,209,140,.12); }
+    .log-badge-WARNING { color:var(--yellow); background:rgba(242,202,120,.15); }
+    .log-badge-ERROR,.log-badge-CRITICAL { color:var(--red); background:rgba(241,158,157,.16); }
+    .log-msg { min-width:0; flex:1; white-space:pre-wrap; word-break:break-word; }
+    .log-WARNING { background:rgba(242,202,120,.05); color:var(--yellow); }
+    .log-ERROR,.log-CRITICAL { background:rgba(241,158,157,.07); color:var(--red); }
+    .log-INFO { color:var(--text); }
+    mark.log-hl { background:rgba(201,238,105,.28); color:var(--text); border-radius:2px; padding:0 1px; }
+    #log-unread { display:none; position:absolute; right:18px; bottom:14px; padding:5px 12px; border-radius:999px; background:var(--green); color:#17200d; font-size:12px; font-weight:700; cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,.45); }
     #results { width:100%; border-collapse:collapse; font-size:12px; }.results-wrap { overflow:auto; } th,td { padding:7px 6px; text-align:left; border-bottom:1px solid var(--line); vertical-align:top; }th { color:var(--muted); font-weight:600; white-space:nowrap; }.success,.repeat { color:var(--green2); }.failure { color:var(--red); }
     .hint { padding:9px 10px; background:#172017; border:1px dashed var(--line); color:var(--muted); border-radius:8px; font-size:12px; margin:10px 0; }
     @media(max-width:900px) { main { grid-template-columns:1fr; } header { align-items:flex-start; flex-direction:column; }.header-actions { width:100%; }.card-grid { grid-template-columns:1fr; }.card-grid .wide { grid-column:auto; } }
@@ -96,30 +107,21 @@
     </section>
     <section class="full">
       <div class="row" style="justify-content:space-between;margin-bottom:8px">
-        <div class="row"><h2 style="margin:0">运行日志</h2><div class="tab-group"><button id="tab-live" class="tab-btn active" type="button">实时</button><button id="tab-history" class="tab-btn" type="button">历史</button></div></div>
-        <span id="log-meta" class="muted">未满时完整显示，满后只保留最新一屏</span>
+        <h2 style="margin:0">运行日志</h2>
+        <span id="log-meta" class="muted">最多显示最新 2000 条（含历史）；完整日志请点击「下载全部」</span>
       </div>
       <div id="live-panel">
-        <div class="row" style="margin-bottom:6px">
-          <input id="live-search" placeholder="过滤当前显示的日志" style="flex:1;min-width:180px;padding:5px 8px" />
+        <div class="row" style="margin-bottom:8px">
+          <input id="live-search" placeholder="搜索日志（时间、级别、内容）" style="flex:1;min-width:180px;padding:5px 8px" />
           <div class="filter-group"><button class="filter-btn active" data-level="ALL" type="button">全部</button><button class="filter-btn" data-level="WARNING" type="button">警告</button><button class="filter-btn" data-level="ERROR" type="button">错误</button></div>
+          <div class="filter-group"><button id="scroll-top" class="filter-btn" type="button">顶部</button><button id="page-up" class="filter-btn" type="button">上一页</button><button id="page-down" class="filter-btn" type="button">下一页</button><button id="scroll-bottom" class="filter-btn" type="button">底部</button></div>
           <label class="switch" style="margin:0"><input id="auto-scroll" type="checkbox" checked />自动滚屏</label>
-          <button id="scroll-bottom" class="ghost small" type="button">回到底部</button>
-          <button id="copy-visible" class="ghost small" type="button">复制当前显示</button>
+          <button id="copy-visible" class="ghost small" type="button">复制当前</button>
           <button id="clear-screen" class="ghost small" type="button">清屏</button>
-          <button id="reload-screen" class="ghost small" type="button">重载显示</button>
+          <button id="reload-screen" class="ghost small" type="button">重载</button>
           <a href="/api/logs/download"><button class="ghost small" type="button">下载全部</button></a>
         </div>
         <div style="position:relative"><div id="log">等待日志…</div><button id="log-unread" type="button">有新日志 ↓</button></div>
-      </div>
-      <div id="history-panel" hidden>
-        <div class="row" style="margin-bottom:6px">
-          <input id="history-search" placeholder="检索历史日志" style="flex:1;min-width:180px;padding:5px 8px" />
-          <button id="history-query" class="ghost small" type="button">查询</button>
-          <button id="copy-history" class="ghost small" type="button">复制查询结果</button>
-          <span id="history-count" class="muted"></span>
-        </div>
-        <div id="history-log">选择查询以查看历史日志。</div>
       </div>
     </section>
   </main>
@@ -227,22 +229,108 @@
     function setStatus(text, error = false) { const node = $('status'); node.textContent = text; node.style.color = error ? 'var(--red)' : ''; }
     async function saveConfig(quiet = false) { const save = $('save'); save.disabled = true; try { const body = await request('/api/config', {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(collectConfig())}); config = body.config; if (!quiet) setStatus('配置已保存'); return body.config; } finally { save.disabled = false; } }
 
-    function showAccountResult(card, result) { const box = card.querySelector('[data-result]'); const relogin = card.querySelector('[data-action="relogin"]'); if (relogin) relogin.classList.toggle('needs-relogin', !!(result && String(result.note || '').includes('登录设备不匹配'))); if (!result) { updateCardSummary(card, null); return; } box.className = `result show ${result.status}`; const icon = result.status === 'success' ? '✅' : result.status === 'repeat' ? '🔄' : '❌'; box.textContent = `${icon} ${result.status === 'success' ? '签到成功' : result.status === 'repeat' ? '今日已签到' : '签到失败'} · ${result.domain || '未知域名'} · 剩余 ${result.days ?? '未知'} 天${result.exchange ? ` · ${result.exchange}` : ''}${result.note ? ` · ${result.note}` : ''}`; updateCardSummary(card, result); }
-    function showResults(results) { const body = $('results-body'); body.textContent = ''; accountResults.clear(); if (!results || !results.length) { const tr = document.createElement('tr'), td = document.createElement('td'); td.colSpan = 9; td.className = 'muted'; td.textContent = '尚无结果'; tr.append(td); body.append(tr); return; } for (const item of results) { accountResults.set(item.account_id, item); const tr = document.createElement('tr'); const values = [item.name, item.status === 'success' ? '✅ 成功' : item.status === 'repeat' ? '🔄 重复' : '❌ 失败', item.domain, item.points, item.points_total ?? '-', item.days ?? '-', item.exchange || '-', [item.proxy, item.exit_ip].filter(Boolean).join(' · ') || '-', item.note || '-']; values.forEach((value, i) => { const td = document.createElement('td'); td.textContent = String(value ?? '-'); if (i === 1) td.className = item.status; tr.append(td); }); body.append(tr); } document.querySelectorAll('.account-card').forEach(card => showAccountResult(card, accountResults.get(card.dataset.id))); }
+    function showAccountResult(card, result) { const box = card.querySelector('[data-result]'); const relogin = card.querySelector('[data-action="relogin"]'); if (relogin) relogin.classList.toggle('needs-relogin', !!(result && String(result.note || '').includes('登录设备不匹配'))); if (!result) { box.className = 'result'; box.textContent = ''; updateCardSummary(card, null); return; } box.className = `result show ${result.status}`; const icon = result.status === 'success' ? '✅' : result.status === 'repeat' ? '🔄' : '❌'; box.textContent = `${icon} ${result.status === 'success' ? '签到成功' : result.status === 'repeat' ? '今日已签到' : '签到失败'} · ${result.domain || '未知域名'} · 剩余 ${result.days ?? '未知'} 天${result.exchange ? ` · ${result.exchange}` : ''}${result.note ? ` · ${result.note}` : ''}`; updateCardSummary(card, result); }
+    function showResults(results) { const body = $('results-body'); body.textContent = ''; accountResults.clear(); if (!results || !results.length) { const tr = document.createElement('tr'), td = document.createElement('td'); td.colSpan = 9; td.className = 'muted'; td.textContent = jobRunning ? '执行中，等待首个账号完成…' : '尚无结果'; tr.append(td); body.append(tr); document.querySelectorAll('.account-card').forEach(card => showAccountResult(card, null)); return; } for (const item of results) { accountResults.set(item.account_id, item); const tr = document.createElement('tr'); const values = [item.name, item.status === 'success' ? '✅ 成功' : item.status === 'repeat' ? '🔄 重复' : '❌ 失败', item.domain, item.points, item.points_total ?? '-', item.days ?? '-', item.exchange || '-', [item.proxy, item.exit_ip].filter(Boolean).join(' · ') || '-', item.note || '-']; values.forEach((value, i) => { const td = document.createElement('td'); td.textContent = String(value ?? '-'); if (i === 1) td.className = item.status; tr.append(td); }); body.append(tr); } document.querySelectorAll('.account-card').forEach(card => showAccountResult(card, accountResults.get(card.dataset.id))); }
+    const MAX_LIVE_LOGS = 2000;
     const liveLogs = [];
-    let logCursor = 0, liveLevel = 'ALL';
+    const seenLogIds = new Set();
+    let logCursor = 0, liveLevel = 'ALL', unreadCount = 0;
     function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])); }
-    function logVisible(line) { const keyword = $('live-search').value.trim().toLowerCase(); return (liveLevel === 'ALL' || line.level === liveLevel || (liveLevel === 'WARNING' && line.level === 'ERROR')) && (!keyword || `${line.time} ${line.message}`.toLowerCase().includes(keyword)); }
-    function logText(line) { return `[${line.time}] ${line.message}`; }
-    function logNode(line) { const div = document.createElement('div'); div.className = `log-line log-${line.level || 'INFO'}`; div.dataset.id = line.id || ''; const time = document.createElement('span'); time.className = 'muted'; time.textContent = `[${line.time}] `; div.append(time, document.createTextNode(line.message || '')); return div; }
-    function paintLogs(box, lines) { box.textContent = ''; if (!lines.length) { box.append(Object.assign(document.createElement('span'), {className:'muted', textContent:'暂无日志'})); return; } const fragment = document.createDocumentFragment(); lines.forEach(line => fragment.append(logNode(line))); box.append(fragment); }
-    function screenCapacity(box) { const style = getComputedStyle(box); const lineHeight = parseFloat(style.lineHeight) || 19; const pad = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0); return Math.max(6, Math.floor((box.clientHeight - pad) / lineHeight)); }
-    function latestScreen(lines) { const capacity = screenCapacity($('log')); return lines.length > capacity ? lines.slice(-capacity) : lines; }
-    function renderLive() { const box = $('log'); paintLogs(box, latestScreen(liveLogs.filter(logVisible))); box.scrollTop = 0; }
-    function absorbLogs(logs, replace) { if (replace) { liveLogs.length = 0; logCursor = 0; } const incoming = []; for (const line of logs || []) { const id = Number(line.id || 0); if (id && (id <= logCursor || liveLogs.some(item => item.id === id))) continue; incoming.push(line); if (id > logCursor) logCursor = id; } if (!incoming.length && !replace) return; liveLogs.push(...incoming); while (liveLogs.length > 500) liveLogs.shift(); if (!$('auto-scroll').checked && !replace) { $('log-unread').style.display = 'block'; return; } renderLive(); $('log-unread').style.display = 'none'; }
+    function logKeyword() { return $('live-search').value.trim(); }
+    function logVisible(line) { const keyword = logKeyword().toLowerCase(); const level = String(line.level || 'INFO').toUpperCase(); return (liveLevel === 'ALL' || level === liveLevel || (liveLevel === 'WARNING' && (level === 'ERROR' || level === 'CRITICAL'))) && (!keyword || `${line.time} ${level} ${line.message}`.toLowerCase().includes(keyword)); }
+    function logText(line) { return `[${line.time}] [${String(line.level || 'INFO').toUpperCase()}] ${line.message}`; }
+    function appendHighlightedText(parent, text, keyword) {
+      if (!keyword) { parent.append(document.createTextNode(text)); return; }
+      const lowerText = text.toLowerCase(), lowerKey = keyword.toLowerCase();
+      let pos = 0, idx = lowerText.indexOf(lowerKey, pos);
+      while (idx !== -1) {
+        if (idx > pos) parent.append(document.createTextNode(text.slice(pos, idx)));
+        const mark = document.createElement('mark'); mark.className = 'log-hl'; mark.textContent = text.slice(idx, idx + keyword.length);
+        parent.append(mark);
+        pos = idx + keyword.length;
+        idx = lowerText.indexOf(lowerKey, pos);
+      }
+      if (pos < text.length) parent.append(document.createTextNode(text.slice(pos)));
+    }
+    function logNode(line, keyword = '') {
+      const level = String(line.level || 'INFO').toUpperCase();
+      const div = document.createElement('div'); div.className = `log-line log-${level}`; div.dataset.id = line.id || '';
+      const time = document.createElement('span'); time.className = 'log-time'; time.textContent = line.time || '';
+      const badge = document.createElement('span'); badge.className = `log-badge log-badge-${level}`; badge.textContent = level === 'WARNING' ? 'WARN' : level;
+      const msg = document.createElement('span'); msg.className = 'log-msg'; appendHighlightedText(msg, line.message || '', keyword);
+      div.append(time, badge, msg);
+      return div;
+    }
+    function updateLogMeta(shownCount) {
+      const filtered = liveLevel !== 'ALL' || !!logKeyword();
+      $('log-meta').textContent = filtered
+        ? `筛选显示 ${shownCount} / ${liveLogs.length} 条（最多保留 ${MAX_LIVE_LOGS} 条，完整日志请点击「下载全部」）`
+        : `共 ${liveLogs.length} 条（含历史，最多保留 ${MAX_LIVE_LOGS} 条；完整日志请点击「下载全部」）`;
+    }
+    function paintLogs(box, lines, keyword = '') {
+      box.textContent = '';
+      if (!lines.length) {
+        box.append(Object.assign(document.createElement('span'), {className:'muted', textContent: liveLogs.length ? '没有匹配的日志' : '暂无日志'}));
+        return;
+      }
+      const fragment = document.createDocumentFragment();
+      lines.forEach(line => fragment.append(logNode(line, keyword)));
+      box.append(fragment);
+    }
+    function renderLive({ scrollToBottom = false, preserveScroll = false } = {}) {
+      const box = $('log');
+      const prevTop = box.scrollTop;
+      const prevHeight = box.scrollHeight;
+      const keyword = logKeyword();
+      const visible = liveLogs.filter(logVisible);
+      updateLogMeta(visible.length);
+      paintLogs(box, visible, keyword);
+      if (scrollToBottom || $('auto-scroll').checked) {
+        box.scrollTop = box.scrollHeight;
+      } else if (preserveScroll) {
+        const delta = box.scrollHeight - prevHeight;
+        box.scrollTop = Math.max(0, prevTop + (delta < 0 ? delta : 0));
+      }
+    }
+    function trimLiveLogs() {
+      while (liveLogs.length > MAX_LIVE_LOGS) {
+        const removed = liveLogs.shift();
+        if (removed && removed.id) seenLogIds.delete(Number(removed.id));
+      }
+    }
+    function updateUnreadBadge() {
+      const badge = $('log-unread');
+      if (unreadCount > 0 && !$('auto-scroll').checked) {
+        badge.textContent = `有 ${unreadCount} 条新日志 ↓`;
+        badge.style.display = 'block';
+      } else {
+        badge.style.display = 'none';
+      }
+    }
+    function absorbLogs(logs, replace) {
+      if (replace) { liveLogs.length = 0; seenLogIds.clear(); logCursor = 0; unreadCount = 0; }
+      const incoming = [];
+      for (const line of logs || []) {
+        const id = Number(line.id || 0);
+        if (id && (id <= logCursor || seenLogIds.has(id))) continue;
+        incoming.push(line);
+        if (id) { seenLogIds.add(id); if (id > logCursor) logCursor = id; }
+      }
+      if (!incoming.length && !replace) return;
+      liveLogs.push(...incoming);
+      trimLiveLogs();
+      if (replace || $('auto-scroll').checked) {
+        unreadCount = 0;
+        renderLive({ scrollToBottom: $('auto-scroll').checked });
+      } else {
+        unreadCount += incoming.length;
+        renderLive({ preserveScroll: true });
+      }
+      updateUnreadBadge();
+    }
     async function copyLines(lines) { const text = lines.map(logText).join('\n'); if (!text) { setStatus('没有可复制的日志', true); return; } try { await navigator.clipboard.writeText(text); } catch { const area = document.createElement('textarea'); area.value = text; document.body.append(area); area.select(); document.execCommand('copy'); area.remove(); } setStatus(`已复制 ${lines.length} 条日志`); }
     function taskBusy() { return jobRunning || ['opening', 'awaiting_code', 'submitting'].includes(reloginState.state); }
-    function noteLog(message, level = 'INFO') { const now = new Date(); const time = [now.getHours(), now.getMinutes(), now.getSeconds()].map(part => String(part).padStart(2, '0')).join(':'); liveLogs.push({time, level, message}); while (liveLogs.length > 500) liveLogs.shift(); renderLive(); }
+    function noteLog(message, level = 'INFO') { const now = new Date(); const pad = n => String(n).padStart(2, '0'); const time = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`; liveLogs.push({time, level, message}); trimLiveLogs(); renderLive({ scrollToBottom: $('auto-scroll').checked }); }
     function refreshActionButtons() { const busy = taskBusy(); $('run-all').disabled = busy; $('stop').disabled = !busy; if (busy) $('retry-failed').disabled = true; $('add-account').disabled = busy; document.querySelectorAll('.account-card button[data-action], .account-card button.danger').forEach(button => { button.disabled = busy; }); document.querySelectorAll('.account-card').forEach(updateReloginPanel); }
     function applyJob(job, replace = false) { const failures = (job.results || []).filter(item => item.status === 'failure').length; jobRunning = !!job.running; $('run-all').disabled = jobRunning; $('retry-failed').disabled = jobRunning || !failures; $('retry-failed').textContent = failures ? `重试失败账号 (${failures})` : '重试失败账号'; refreshActionButtons(); const reloginActive = ['opening', 'awaiting_code', 'submitting'].includes(reloginState.state); if (!reloginActive) setStatus(jobRunning ? `${job.reason || '签到'}任务执行中…` : job.error ? `任务失败：${job.error}` : job.finished_at ? '任务已完成' : '空闲', !!job.error); absorbLogs(job.logs, replace); showResults(job.results); }
     function reloginMessage(data) { if (data.state === 'opening') return '正在打开登录页并发送验证码…'; if (data.state === 'awaiting_code') return data.error || '验证码已发出，请输入后确认登录'; if (data.state === 'submitting') return '正在提交验证码…'; if (data.state === 'success') return '登录成功，Cookie 和该账号的独立缓存已保存。可以单独签到。'; if (data.state === 'failed') return data.error || '重新登录失败，原来的 Cookie 未改动'; return ''; }
@@ -291,18 +379,34 @@
       refreshActionButtons();
     }
     async function poll() { try { applyJob(await request(`/api/job?after=${logCursor}`)); applyRelogin(await request('/api/relogin')); } catch (error) { setStatus(error.message, true); } }
-    let historyLogs = [];
-    async function queryHistory() { const keyword = $('history-search').value.trim(); const data = await request(`/api/logs/history?keyword=${encodeURIComponent(keyword)}&limit=1000`); historyLogs = data.logs || []; $('history-count').textContent = `匹配 ${data.total || 0} 条，显示 ${historyLogs.length} 条`; paintLogs($('history-log'), historyLogs); if (!historyLogs.length) $('history-log').textContent = '没有匹配的历史日志'; }
-    $('tab-live').onclick = () => { $('tab-live').classList.add('active'); $('tab-history').classList.remove('active'); $('live-panel').hidden = false; $('history-panel').hidden = true; $('log-meta').textContent = '未满时完整显示，满后只保留最新一屏'; };
-    $('tab-history').onclick = () => { $('tab-history').classList.add('active'); $('tab-live').classList.remove('active'); $('history-panel').hidden = false; $('live-panel').hidden = true; $('log-meta').textContent = '历史文件最多 10 MB'; queryHistory().catch(error => setStatus(error.message, true)); };
-    document.querySelectorAll('[data-level]').forEach(button => button.onclick = () => { document.querySelectorAll('[data-level]').forEach(item => item.classList.remove('active')); button.classList.add('active'); liveLevel = button.dataset.level; renderLive(); });
-    $('live-search').addEventListener('input', () => renderLive());
-    $('log-unread').onclick = $('scroll-bottom').onclick = () => { $('auto-scroll').checked = true; renderLive(); };
-    $('copy-visible').onclick = () => copyLines(latestScreen(liveLogs.filter(logVisible)));
-    $('copy-history').onclick = () => copyLines(historyLogs);
-    $('clear-screen').onclick = () => { liveLogs.length = 0; renderLive(false); $('log').textContent = '已清空当前显示，不影响历史文件。新日志会继续显示。'; };
+    document.querySelectorAll('[data-level]').forEach(button => button.onclick = () => { document.querySelectorAll('[data-level]').forEach(item => item.classList.remove('active')); button.classList.add('active'); liveLevel = button.dataset.level; renderLive({ scrollToBottom: $('auto-scroll').checked }); });
+    $('live-search').addEventListener('input', () => renderLive({ scrollToBottom: $('auto-scroll').checked }));
+    $('log').addEventListener('scroll', () => {
+      const box = $('log');
+      const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 16;
+      if (atBottom) {
+        if (!$('auto-scroll').checked) $('auto-scroll').checked = true;
+        unreadCount = 0;
+        updateUnreadBadge();
+      } else if ($('auto-scroll').checked) {
+        $('auto-scroll').checked = false;
+      }
+    });
+    $('auto-scroll').addEventListener('change', () => {
+      if ($('auto-scroll').checked) {
+        unreadCount = 0;
+        updateUnreadBadge();
+        const box = $('log');
+        box.scrollTop = box.scrollHeight;
+      }
+    });
+    $('scroll-top').onclick = () => { $('auto-scroll').checked = false; $('log').scrollTo({ top: 0, behavior: 'smooth' }); };
+    $('page-up').onclick = () => { $('auto-scroll').checked = false; const box = $('log'); box.scrollBy({ top: -Math.max(120, box.clientHeight - 48), behavior: 'smooth' }); };
+    $('page-down').onclick = () => { const box = $('log'); box.scrollBy({ top: Math.max(120, box.clientHeight - 48), behavior: 'smooth' }); };
+    $('log-unread').onclick = $('scroll-bottom').onclick = () => { $('auto-scroll').checked = true; unreadCount = 0; updateUnreadBadge(); const box = $('log'); box.scrollTop = box.scrollHeight; };
+    $('copy-visible').onclick = () => copyLines(liveLogs.filter(logVisible));
+    $('clear-screen').onclick = () => { liveLogs.length = 0; seenLogIds.clear(); unreadCount = 0; updateUnreadBadge(); updateLogMeta(0); $('log').textContent = ''; $('log').append(Object.assign(document.createElement('span'), {className:'muted', textContent:'已清空当前显示，不影响历史文件。新日志会继续显示，或点击「重载」恢复最近 2000 条。'})); };
     $('reload-screen').onclick = async () => { try { applyJob(await request('/api/job'), true); } catch (error) { setStatus(error.message, true); } };
-    $('history-query').onclick = () => queryHistory().catch(error => setStatus(error.message, true));
     async function runAll() { try { await saveConfig(true); await request('/api/run', {method:'POST'}); await poll(); } catch (error) { setStatus(error.message, true); } }
     async function retryFailed() { try { await saveConfig(true); const body = await request('/api/run-failed', {method:'POST'}); setStatus(`开始重试 ${body.count} 个失败账号…`); await poll(); } catch (error) { setStatus(error.message, true); } }
     async function runOne(id) { try { await saveConfig(true); await request(`/api/accounts/${encodeURIComponent(id)}/run`, {method:'POST'}); await poll(); } catch (error) { setStatus(error.message, true); } }

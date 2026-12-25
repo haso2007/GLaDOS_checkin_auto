@@ -95,7 +95,7 @@ def _iter_log_entries(path: Path):
                 yield {"time": "", "level": "INFO", "message": line}
 
 
-def read_recent_logs(count: int = 500) -> list[dict]:
+def read_recent_logs(count: int = 2000) -> list[dict]:
     """读取历史文件末尾，供页面重启后恢复最近的日志。"""
     path = log_file_path()
     if count <= 0 or not path.exists():
@@ -113,12 +113,12 @@ def read_recent_logs(count: int = 500) -> list[dict]:
     return recent
 
 
-def query_persistent_logs(keyword: str = "", limit: int = 1000) -> dict:
+def query_persistent_logs(keyword: str = "", limit: int = 2000) -> dict:
     """从历史文件检索日志。返回条数有上限，完整内容通过下载获取。"""
     path = log_file_path()
     if limit <= 0:
-        limit = 1000
-    limit = min(limit, 1000)
+        limit = 2000
+    limit = min(limit, 2000)
     needle = str(keyword or "").strip().lower()
     matched: list[dict] = []
     total = 0
